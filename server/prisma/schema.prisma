@@ -1,0 +1,565 @@
+// English Lab Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Authentication & Roles
+enum UserRole {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      UserRole
+  status    UserStatus @default(ACTIVE)
+  avatar    String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  // Relations
+  student        Student?
+  teacher        Teacher?
+  admin          Admin?
+  writingSubmissions  WritingSubmission[]
+  speakingSubmissions  SpeakingSubmission[]
+  testResults    TestResult[]
+  progress       Progress[]
+  attendance     Attendance[]
+
+  @@index([email])
+  @@index([role])
+}
+
+// Student Profile
+model Student {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneNumber  String?
+  dateOfBirth  DateTime?
+  address      String?
+  level        String   @default("Beginner") // Beginner, Intermediate, Advanced
+  joinDate     DateTime @default(now())
+
+  // Relations
+  enrollments  Enrollment[]
+  progress     Progress[]
+  attendance   Attendance[]
+
+  @@index([userId])
+}
+
+// Teacher Profile
+model Teacher {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneNumber  String?
+  qualification String?
+  experience   String?
+  bio          String?
+  joinDate     DateTime @default(now())
+
+  // Relations
+  courses      Course[]
+  lessons      Lesson[]
+  tests        Test[]
+  writingSubmissions  WritingSubmission[] @relation("TeacherWritingSubmissions")
+  speakingSubmissions  SpeakingSubmission[] @relation("TeacherSpeakingSubmissions")
+
+  @@index([userId])
+}
+
+// Admin Profile
+model Admin {
+  id       String @id @default(cuid())
+  userId   String @unique
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position String?
+  permissions String[] // Array of permissions
+
+  @@index([userId])
+}
+
+// Courses
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  level       String   // Beginner, Intermediate, Advanced
+  category    String   // Grammar, Vocabulary, Reading, etc.
+  teacherId   String
+  teacher     Teacher  @relation(fields: [teacherId], references: [id])
+  imageUrl    String?
+  price       Float?
+  duration    Int      // in weeks
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  lessons     Lesson[]
+  enrollments Enrollment[]
+  tests       Test[]
+
+  @@index([teacherId])
+  @@index([category])
+}
+
+// Lessons
+model Lesson {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  content     String   // Rich text content
+  order       Int
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teacherId   String
+  teacher     Teacher  @relation(fields: [teacherId], references: [id])
+  type        String   // grammar, vocabulary, reading, listening, speaking, writing
+  difficulty  String   // Beginner, Intermediate, Advanced
+  videoUrl    String?
+  audioUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  exercises   Exercise[]
+  progress    Progress[]
+
+  @@index([courseId])
+  @@index([teacherId])
+  @@index([type])
+}
+
+// Exercises (for lessons)
+model Exercise {
+  id          String   @id @default(cuid())
+  lessonId    String
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  type        String   // multiple_choice, true_false, fill_blank, matching
+  question    String
+  options     String[] // JSON array for multiple choice
+  correctAnswer String
+  explanation String?
+  points      Int      @default(1)
+  order       Int
+  createdAt   DateTime @default(now())
+
+  @@index([lessonId])
+}
+
+// Grammar Topics
+model GrammarTopic {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  content     String   // Detailed explanation
+  examples    String[] // Array of example sentences
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // Parts of Speech, Tenses, etc.
+  order       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  grammarExercises GrammarExercise[]
+
+  @@index([category])
+  @@index([difficulty])
+}
+
+// Grammar Exercises
+model GrammarExercise {
+  id          String       @id @default(cuid())
+  topicId     String
+  topic       GrammarTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  type        String       // multiple_choice, true_false, fill_blank
+  question    String
+  options     String[]
+  correctAnswer String
+  explanation String?
+  difficulty  String
+  createdAt   DateTime     @default(now())
+
+  @@index([topicId])
+}
+
+// Vocabulary Words
+model Vocabulary {
+  id          String   @id @default(cuid())
+  word        String   @unique
+  meaning     String
+  partOfSpeech String  // noun, verb, adjective, etc.
+  synonyms    String[]
+  antonyms    String[]
+  exampleSentence String
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // academic, business, daily, etc.
+  audioUrl    String?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  vocabularyProgress VocabularyProgress[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+// Vocabulary Progress
+model VocabularyProgress {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabularyId String
+  vocabulary   Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+  mastered    Boolean    @default(false)
+  reviewCount Int        @default(0)
+  lastReviewed DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([userId, vocabularyId])
+  @@index([userId])
+  @@index([vocabularyId])
+}
+
+// Reading Passages
+model ReadingPassage {
+  id          String   @id @default(cuid())
+  title       String
+  content     String   // The passage text
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // academic, general, business, etc.
+  wordCount   Int
+  readingTime Int      // Estimated reading time in minutes
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  readingQuestions ReadingQuestion[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+// Reading Questions
+model ReadingQuestion {
+  id          String         @id @default(cuid())
+  passageId   String
+  passage     ReadingPassage @relation(fields: [passageId], references: [id], onDelete: Cascade)
+  question    String
+  options     String[]
+  correctAnswer String
+  explanation String?
+  order       Int
+  createdAt   DateTime       @default(now())
+
+  @@index([passageId])
+}
+
+// Listening Materials
+model ListeningMaterial {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  audioUrl    String
+  transcript String
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // conversation, lecture, news, etc.
+  duration    Int      // Duration in seconds
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  listeningQuestions ListeningQuestion[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+// Listening Questions
+model ListeningQuestion {
+  id          String           @id @default(cuid())
+  materialId  String
+  material    ListeningMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  question    String
+  options     String[]
+  correctAnswer String
+  explanation String?
+  order       Int
+  createdAt   DateTime         @default(now())
+
+  @@index([materialId])
+}
+
+// Speaking Topics
+model SpeakingTopic {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  instructions String
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // general, academic, business, etc.
+  timeLimit   Int      // Time limit in seconds
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  speakingSubmissions SpeakingSubmission[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+// Speaking Submissions
+model SpeakingSubmission {
+  id          String         @id @default(cuid())
+  studentId   String
+  student     User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topicId     String
+  topic       SpeakingTopic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  audioUrl    String
+  duration    Int            // Duration in seconds
+  status      String         @default("Pending") // Pending, Reviewed, Graded
+  teacherId   String?
+  teacher     Teacher?       @relation("TeacherSpeakingSubmissions", fields: [teacherId], references: [id])
+  score       Float?
+  feedback    String?
+  submittedAt DateTime       @default(now())
+  reviewedAt  DateTime?
+
+  @@index([studentId])
+  @@index([topicId])
+  @@index([status])
+}
+
+// Writing Topics
+model WritingTopic {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  instructions String
+  difficulty  String   // Beginner, Intermediate, Advanced
+  category    String   // essay, email, report, etc.
+  wordLimit   Int?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  writingSubmissions WritingSubmission[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+// Writing Submissions
+model WritingSubmission {
+  id          String         @id @default(cuid())
+  studentId   String
+  student     User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topicId     String
+  topic       WritingTopic   @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  content     String         // The written content
+  wordCount   Int
+  status      String         @default("Draft") // Draft, Submitted, Reviewed, Graded
+  teacherId   String?
+  teacher     Teacher?       @relation("TeacherWritingSubmissions", fields: [teacherId], references: [id])
+  score       Float?
+  feedback    String?
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([studentId])
+  @@index([topicId])
+  @@index([status])
+}
+
+// Tests
+model Test {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  type        String   // grammar, vocabulary, reading, listening, mixed
+  difficulty  String   // Beginner, Intermediate, Advanced
+  duration    Int      // Duration in minutes
+  totalPoints Int
+  passingScore Int
+  courseId    String?
+  course      Course?  @relation(fields: [courseId], references: [id])
+  teacherId   String
+  teacher     Teacher  @relation(fields: [teacherId], references: [id])
+  isActive    Boolean  @default(true)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  testQuestions TestQuestion[]
+  testResults   TestResult[]
+
+  @@index([teacherId])
+  @@index([courseId])
+  @@index([type])
+}
+
+// Test Questions
+model TestQuestion {
+  id          String   @id @default(cuid())
+  testId      String
+  test        Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  type        String   // multiple_choice, true_false, fill_blank
+  question    String
+  options     String[]
+  correctAnswer String
+  points      Int      @default(1)
+  order       Int
+  createdAt   DateTime @default(now())
+
+  @@index([testId])
+}
+
+// Test Results
+model TestResult {
+  id          String   @id @default(cuid())
+  testId      String
+  test        Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score       Float
+  totalPoints Int
+  percentage  Float
+  passed      Boolean
+  answers     String   // JSON object with answers
+  timeTaken   Int      // Time taken in seconds
+  completedAt DateTime @default(now())
+
+  @@index([testId])
+  @@index([studentId])
+}
+
+// Course Enrollments
+model Enrollment {
+  id          String   @id @default(cuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status      String   @default("Active") // Active, Completed, Dropped
+  progress    Float    @default(0) // Percentage
+  enrolledAt  DateTime @default(now())
+  completedAt DateTime?
+
+  @@unique([courseId, studentId])
+  @@index([courseId])
+  @@index([studentId])
+}
+
+// Lesson Progress
+model Progress {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completed   Boolean  @default(false)
+  score       Float?
+  timeSpent   Int      // Time spent in seconds
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+  @@index([lessonId])
+}
+
+// Attendance
+model Attendance {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime
+  status      String   // Present, Absent, Late
+  notes       String?
+  markedBy    String?  // Teacher ID
+  createdAt   DateTime @default(now())
+
+  @@unique([studentId, date])
+  @@index([studentId])
+  @@index([date])
+}
+
+// Certificates
+model Certificate {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  certificateNumber String @unique
+  grade       String
+  issueDate   DateTime @default(now())
+  imageUrl    String?
+
+  @@index([studentId])
+  @@index([courseId])
+}
+
+// Announcements
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  content     String
+  type        String   // General, Critical, Information
+  targetAudience String // All, Students, Teachers
+  createdBy   String   // Admin ID
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([type])
+  @@index([targetAudience])
+}
+
+// Messages
+model Message {
+  id          String   @id @default(cuid())
+  senderId    String
+  receiverId  String
+  subject     String
+  content     String
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([senderId])
+  @@index([receiverId])
+}
